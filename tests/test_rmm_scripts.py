@@ -79,6 +79,8 @@ for name in ("install_rivetpanel_linux.sh", "install_rivetpanel_macos.sh", "inst
     check("rvtp1" in s, f"{name}: validates the token format")
 ps = open(os.path.join(RMM, "install_rivetpanel_windows.ps1")).read()
 check("Get-FileHash" in ps and ps.index("Get-FileHash") < ps.index("Start-Process -FilePath $setup"), "windows: hash is checked before the installer is started")
+check("SetAccessRuleProtection($true, $false)" in ps and ps.index("Set-Acl") < ps.index("Invoke-WebRequest"), "windows: work folder is locked to SYSTEM/Administrators before any download")
+check(ps.count("Get-FileHash") >= 2, "windows: installer is re-hashed right before launch")
 check("Remove-Item -Path $work" in ps, "windows: temp folder is cleaned up")
 mac = open(os.path.join(RMM, "install_rivetpanel_macos.sh")).read()
 check(mac.index("SHA-256 mismatch") < mac.index("ditto -x"), "macos: hash is checked before extraction")

@@ -41,6 +41,15 @@ $base = if ($Version -eq "latest") { "https://github.com/$repo/releases/latest/d
 $exePath = "C:\Program Files\RivetPanel\RivetPanel.exe"
 $work = Join-Path $env:ProgramData ("RivetPanel-deploy-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $work -Force | Out-Null
+# Lock the folder to SYSTEM + Administrators (no inherited access) BEFORE anything is downloaded into it, so a local user cannot
+# swap the installer between the hash check and the launch (TOCTOU privilege escalation).
+$acl = New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetAccessRuleProtection($true, $false)
+foreach ($sid in @("S-1-5-18", "S-1-5-32-544")) {
+    $id = New-Object System.Security.Principal.SecurityIdentifier($sid)
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($id, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+}
+Set-Acl -Path $work -AclObject $acl
 $setup = Join-Path $work "RivetPanelSetup.exe"
 
 try {
@@ -67,6 +76,8 @@ try {
         if ($curVer -and $newVer -and $curVer -eq $newVer) { Write-Host "RivetPanel $curVer is already installed; nothing to do (use -Force to reinstall)."; exit 0 }
     }
 
+    # Re-hash immediately before launch: the file must still be exactly what was verified.
+    if ((Get-FileHash -Path $setup -Algorithm SHA256).Hash.ToLower() -ne $want) { Fail 4 "Installer changed after verification. Not installing." }
     $installerArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RivetBaseUrl=$BaseUrl", "/EnrollmentToken=$EnrollmentToken")
     Write-Host "Running the installer silently ..."
     $proc = Start-Process -FilePath $setup -ArgumentList $installerArgs -PassThru
