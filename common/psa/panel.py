@@ -15,11 +15,13 @@ import mimetypes
 import os
 import platform
 import socket
+import time
 import uuid
 
 import requests
 
 import credstore
+from . import panel_attachments
 from .base import Category, ChatMessage, ChatUnavailable, PSAProvider, Ticket
 from .rivet import RivetProvider
 
@@ -141,10 +143,11 @@ class PanelProvider(PSAProvider):
             if auth and resp.status_code == 401 and code in ("revoked", "expired", "invalid_token"):
                 credstore.clear(self._data_folder())
                 self._record = None
-            raise PanelError(
-                resp.status_code, code, data.get("error") or f"Request failed ({resp.status_code})",
-                retry_after=resp.headers.get("Retry-After"),
-            )
+            retry_after = resp.headers.get("Retry-After")
+            message = data.get("error") or f"Request failed ({resp.status_code})"
+            if code == "rate_limited" or resp.status_code == 429:
+                message = f"Too many requests from this PC right now. Please try again in {friendly_wait(_retry_seconds(retry_after, 60))}."
+            raise PanelError(resp.status_code, code, message, retry_after=retry_after)
         return data
 
     # ── tickets ──────────────────────────────────────────────────────────
@@ -164,13 +167,25 @@ class PanelProvider(PSAProvider):
         attachments = self._attachments(files)
         if attachments:
             body["attachments"] = attachments
-        data = self._send("POST", "panel_tickets", json=body, timeout=60)
+        try:
+            data = self._send("POST", "panel_tickets", json=body, timeout=60)
+        except PanelError as exc:
+            if exc.code != "request_in_progress":
+                raise
+            # The same client_request_id is still being processed (a retry raced the first call): wait the server's
+            # Retry-After (capped) and ask again; the answer is then the first ticket (replayed), never a duplicate.
+            time.sleep(min(max(_retry_seconds(exc.retry_after, 2), 1), 5))
+            data = self._send("POST", "panel_tickets", json=body, timeout=60)
         tid = data.get("ticket_id")
         return Ticket(id=tid, number=str(tid), subject=subject, status="New", raw=data)
 
     def _attachments(self, files):
         out = []
         allowed = {e.lower() for e in (self.limits().get("attachment_extensions") or [])}
+        try:
+            panel_attachments.check_all(files, allowed or None)
+        except panel_attachments.AttachmentRejected as exc:
+            raise PanelError(422, "attachment_rejected", str(exc))
         for _field, filename, content, content_type in files or []:
             ext = os.path.splitext(filename)[1].lstrip(".").lower()
             if allowed and ext not in allowed:
@@ -226,6 +241,22 @@ class PanelProvider(PSAProvider):
     def send_chat_message(self, ticket_id, message):
         self._send("POST", "panel_ticket_chat", params={"ticket_id": ticket_id},
                    json={"body": message, "display_name": _display_name()})
+
+
+def _retry_seconds(value, default):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def friendly_wait(seconds):
+    seconds = max(int(seconds), 1)
+    if seconds < 90:
+        return f"{seconds} seconds"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} minutes"
+    return f"{round(seconds / 3600)} hours"
 
 
 def _display_name():

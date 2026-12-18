@@ -53,7 +53,7 @@ seen.clear(); f = folder()
 cfg = {"rivet_base_url": base, "enrollment_token": ENROLL, "client_id": 999, "contact_id": 777, "api_key": "LEGACY"}
 p = PanelProvider(cfg, data_folder=f); p.list_categories()
 p.list_tickets(); p.get_ticket(5); p.poll_chat(5, 0); p.send_chat_message(5, "hi")
-p.create_ticket("s", "d", category_id=3, request_id="r", files=[("files[]", "a.png", b"x", "image/png")])
+p.create_ticket("s", "d", category_id=3, request_id="r", files=[("files[]", "a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 16, "image/png")])
 enroll = seen[0]; assert enroll["auth"] is None and ENROLL in enroll["body"] and enroll["key"] is None
 for req in seen:
     blob = req["path"] + req["body"]

@@ -31,7 +31,9 @@ def main():
 
     priv_b64, output_dir, *files = sys.argv[1:]
 
-    priv_key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(priv_b64))
+    # An empty key (the signing secret is not configured) still publishes checksums.txt, which the RMM install
+    # scripts verify; the .sig is then skipped and the in-app self-updater, which needs the signature, refuses to update.
+    priv_key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(priv_b64)) if priv_b64.strip() else None
 
     lines = []
     for path in sorted(files):
@@ -45,13 +47,14 @@ def main():
     checksums = "\n".join(lines) + "\n"
     checksums_bytes = checksums.encode("utf-8")
 
-    signature = priv_key.sign(checksums_bytes)
-    signature_b64 = base64.b64encode(signature).decode("ascii")
-
     with open(f"{output_dir}/checksums.txt", "w", encoding="utf-8") as f:
         f.write(checksums)
-    with open(f"{output_dir}/checksums.txt.sig", "w", encoding="utf-8") as f:
-        f.write(signature_b64)
+    if priv_key is not None:
+        signature_b64 = base64.b64encode(priv_key.sign(checksums_bytes)).decode("ascii")
+        with open(f"{output_dir}/checksums.txt.sig", "w", encoding="utf-8") as f:
+            f.write(signature_b64)
+    else:
+        print("NOTE: no signing key configured - checksums.txt written WITHOUT a signature.")
 
     print(f"Signed {len(files)} file(s):")
     print(checksums)
