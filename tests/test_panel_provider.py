@@ -82,7 +82,7 @@ assert len(p2.poll_chat(7, 1)) == 1
 p2.send_chat_message(7, "ok"); assert p2.get_ticket(7).status == "In Progress"
 
 # attachments: base64 and extension allow-list from the server limits
-t = p2.create_ticket("With file", "d", files=[("files[]", "shot.png", b"\x89PNG", "image/png")])
+t = p2.create_ticket("With file", "d", files=[("files[]", "shot.png", b"\x89PNG\r\n\x1a\n" + b"0" * 16, "image/png")])
 sent = [r for r in ST["requests"] if r[0] == "POST" and r[1].endswith("panel_tickets")][-1][3]
 assert sent["attachments"][0]["data_base64"] and sent["attachments"][0]["filename"] == "shot.png"
 try: p2.create_ticket("x", "y", files=[("files[]", "a.exe", b"MZ", "application/octet-stream")]); raise SystemExit("exe accepted")

@@ -38,6 +38,10 @@ and chat for that client and nothing else, and an administrator can revoke it pe
 short-lived) covers an RMM mass deployment. Installs that still carry the legacy `api_key` keep working until redeployed.
 The server side is the RivetCore Panel API ([PANEL_API.md](https://github.com/TheTractorHacker/rivet-core/blob/main/docs/panel/PANEL_API.md)).
 
+## Deploying with the RMM
+
+Ready-made, hash-verifying install scripts for Windows, Linux and macOS live in [`rmm/`](rmm); see [docs/RMM_DEPLOYMENT.md](docs/RMM_DEPLOYMENT.md) for the steps (mint a fleet token on the Deploy page, add the scripts to the RMM Script library, run them on a group).
+
 ## One tap, one sentence
 
 The ticket window is built to be finished in seconds by someone who is already having a bad day:
