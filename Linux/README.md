@@ -49,6 +49,24 @@ pyinstaller rivetpanel.spec
 
 ## Installing
 
+Debian, Ubuntu and Mint (64-bit), one script. It asks for the enrollment token from the client's Deploy page:
+
+```bash
+curl -fsSLO https://github.com/TheTractorHacker/rivetpanel/releases/latest/download/install_rivetpanel_linux.sh
+sudo bash install_rivetpanel_linux.sh https://psa.example.com
+```
+
+Or with the package from the release page:
+
+```bash
+sudo apt install ./rivetpanel_<version>_amd64.deb
+sudo rivetpanel-setup https://psa.example.com
+```
+
+Needs Ubuntu 22.04 / Debian 12 or newer. To remove: `sudo apt purge rivetpanel`.
+
+Other distros, or a shared API key, use the tarball:
+
 ```bash
 sudo ./install.sh https://psa.example.com <API_KEY> <CLIENT_ID> [CONTACT_ID] [PRIORITY]
 ```

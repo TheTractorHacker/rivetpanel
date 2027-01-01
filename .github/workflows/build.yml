@@ -106,7 +106,8 @@ jobs:
   build-linux:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    # The oldest supported distro: a binary built on a newer glibc does not start on Ubuntu 22.04 or Debian 12.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,7 +120,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk python3-gi gir1.2-appindicator3-0.1 scrot
+          sudo apt-get install -y python3-tk python3-gi gir1.2-ayatanaappindicator3-0.1 scrot
 
       - name: Install Python dependencies
         working-directory: Linux
@@ -142,18 +143,24 @@ jobs:
           cp install.sh rivetpanel.desktop package/
           cp -r assets package/
           tar -czf rivetpanel-linux.tar.gz -C package .
+          ./build_deb.sh dist/RivetPanel deb
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rivetpanel-linux
-          path: Linux/rivetpanel-linux.tar.gz
+          path: |
+            Linux/rivetpanel-linux.tar.gz
+            Linux/deb/rivetpanel_*.deb
 
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          files: Linux/rivetpanel-linux.tar.gz
+          files: |
+            Linux/rivetpanel-linux.tar.gz
+            Linux/deb/rivetpanel_*.deb
+            rmm/install_rivetpanel_linux.sh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -245,6 +252,8 @@ jobs:
             dist/rivetpanel-windows/RivetPanel.exe \
             dist/rivetpanel-windows/RivetPanelSetup.exe \
             dist/rivetpanel-linux/rivetpanel-linux.tar.gz \
+            dist/rivetpanel-linux/deb/rivetpanel_*.deb \
+            rmm/install_rivetpanel_linux.sh \
             dist/rivetpanel-macos/rivetpanel-macos.zip
 
       - name: Upload checksums + signature to the release

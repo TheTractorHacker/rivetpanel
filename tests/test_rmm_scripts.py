@@ -20,7 +20,7 @@ def tarball(extra=None):
             ti = tarfile.TarInfo(name); ti.size = 1; t.addfile(ti, io.BytesIO(b"x"))
     return buf.getvalue()
 
-def run(pkg, checksums, args, as_root=True):
+def run(pkg, checksums, args, as_root=True, extra=None):
     d = tempfile.mkdtemp(); bindir = os.path.join(d, "bin"); os.mkdir(bindir)
     serve = os.path.join(d, "serve"); os.mkdir(serve); out = os.path.join(d, "out"); os.mkdir(out)
     open(os.path.join(serve, "rivetpanel-linux.tar.gz"), "wb").write(pkg)
@@ -29,6 +29,8 @@ def run(pkg, checksums, args, as_root=True):
     open(os.path.join(bindir, "curl"), "w").write('#!/bin/bash\nurl=""; o=""\nwhile [ $# -gt 0 ]; do case "$1" in -o) o="$2"; shift;; https://*) url="$1";; http://*) exit 22;; esac; shift; done\n'
         'f="$SERVE/$(basename "$url")"; [ -f "$f" ] || exit 22; cp "$f" "$o"\n')
     open(os.path.join(bindir, "id"), "w").write('#!/bin/bash\n[ "$1" = "-u" ] && echo %d || /usr/bin/id "$@"\n' % (0 if as_root else 1000))
+    for name, body in (extra or {}).get("bin", {}).items(): open(os.path.join(bindir, name), "w").write(body)
+    for name, data in (extra or {}).get("serve", {}).items(): open(os.path.join(serve, name), "wb").write(data)
     for f in os.listdir(bindir): os.chmod(os.path.join(bindir, f), 0o755)
     env = dict(os.environ, PATH=bindir + ":" + os.environ["PATH"], SERVE=serve, OUT_DIR=out)
     p = subprocess.run(["bash", os.path.join(RMM, "install_rivetpanel_linux.sh")] + args, env=env, capture_output=True, text=True)
@@ -77,6 +79,20 @@ for name in ("install_rivetpanel_linux.sh", "install_rivetpanel_macos.sh", "inst
     check(not re.search(r"(?i)(invoke-expression|\biex\b|eval\s|\|\s*(ba)?sh\b|-SkipCertificateCheck|curl\s[^\n]*(-k\b|--insecure))", s), f"{name}: no iex/eval/curl|sh/insecure TLS")
     check(not re.search(r"(?i)write-host[^\n]*\$EnrollmentToken|echo[^\n]*\$TOKEN", s), f"{name}: never prints the token")
     check("rvtp1" in s, f"{name}: validates the token format")
+# The .deb path (stubbed apt): used only when checksums.txt lists a package, and only if its hash matches.
+DEB = "rivetpanel_9.9.9_amd64.deb"
+data = b"not really a deb"; dh = hashlib.sha256(data).hexdigest()
+stubs = {"apt-get": '#!/bin/bash\necho "$*" >> "$OUT_DIR/apt"\n', "dpkg": "#!/bin/bash\necho amd64\n",
+         "rivetpanel-setup": '#!/bin/bash\necho "$*" > "$OUT_DIR/args"; echo "$RIVETPANEL_ENROLLMENT_TOKEN" > "$OUT_DIR/env"\n'}
+sums = f"{h}  rivetpanel-linux.tar.gz\n{dh}  {DEB}\n"
+rc, log, out = run(good, sums, [URL, TOKEN], extra={"bin": stubs, "serve": {DEB: data}})
+check(rc == 0 and DEB in open(os.path.join(out, "apt")).read(), "a listed .deb is installed with apt")
+check(open(os.path.join(out, "args")).read().strip() == URL and open(os.path.join(out, "env")).read().strip() == TOKEN,
+      "deb path: token goes to rivetpanel-setup through the environment only")
+check(TOKEN not in log, "deb path: token never appears in the output")
+rc, log, out = run(good, sums, [URL, TOKEN], extra={"bin": stubs, "serve": {DEB: b"tampered"}})
+check(rc == 4 and not os.path.exists(os.path.join(out, "apt")), "a tampered .deb is refused before apt runs (exit 4)")
+
 ps = open(os.path.join(RMM, "install_rivetpanel_windows.ps1")).read()
 check("Get-FileHash" in ps and ps.index("Get-FileHash") < ps.index("Start-Process -FilePath $setup"), "windows: hash is checked before the installer is started")
 check("SetAccessRuleProtection($true, $false)" in ps and ps.index("Set-Acl") < ps.index("Invoke-WebRequest"), "windows: work folder is locked to SYSTEM/Administrators before any download")

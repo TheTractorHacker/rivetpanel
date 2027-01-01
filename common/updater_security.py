@@ -121,7 +121,8 @@ install_verified() {{
     return $rc
 }}
 
-install_verified "" 2>/dev/null || install_verified "sudo -n" || exit 1
+# Not permitted to replace the binary (the usual case for a normal user): start the old version again.
+install_verified "" 2>/dev/null || install_verified "sudo -n" || {{ nohup "$DEST" >/dev/null 2>&1 & disown; exit 1; }}
 nohup "$DEST" >/dev/null 2>&1 &
 disown
 """
