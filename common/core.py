@@ -1097,6 +1097,10 @@ def derive_subject(text, pick_label=None, limit=80):
 
 # ── Ticket entry window ─────────────────────────────────────────────────────
 
+# Room left for panels / the taskbar and the window's title bar.
+SCREEN_MARGIN = 90
+
+
 class TicketWindow:
     """The popup ticket window: one tap or one sentence, screen already attached.
 
@@ -1116,6 +1120,7 @@ class TicketWindow:
         self.categories = []
         self.selected_category_id = 0
         self.window = None
+        self.canvas = None
         self.open_chat = None          # set by run_app: callable(ticket_id, number, subject)
         self._header_keep = []
         self._thumb_image = None
@@ -1176,6 +1181,8 @@ class TicketWindow:
         win.protocol("WM_DELETE_WINDOW", self._close)
         win.bind("<Escape>", lambda e: self._close())
         win.bind("<Control-Return>", lambda e: self.submit())
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            win.bind(sequence, self._on_wheel)
         if self.icon_path and os.path.isfile(self.icon_path):
             try:
                 win.iconbitmap(self.icon_path)
@@ -1200,8 +1207,18 @@ class TicketWindow:
             f"Tap what fits, or just tell {self._company()} in a sentence.",
             self.icon_path, accent=self._accent(), keep=self._header_keep,
         )
-        self.body = ttk.Frame(win, padding=(20, 16, 20, 20), style="TFrame")
-        self.body.pack(fill="both", expand=True)
+        # The status line and Send button are pinned to the bottom; the part above
+        # scrolls when the screen is too short for all of it (see _fit).
+        footer = ttk.Frame(win, padding=(20, 0, 20, 14), style="TFrame")
+        footer.pack(side="bottom", fill="x")
+        holder = ttk.Frame(win, style="TFrame")
+        holder.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(holder, bg=BG, highlightthickness=0, borderwidth=0, yscrollincrement=20)
+        self.scrollbar = ttk.Scrollbar(holder, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.body = ttk.Frame(self.canvas, padding=(20, 16, 20, 4), style="TFrame")
+        self.canvas.create_window((0, 0), window=self.body, anchor="nw")
         outer = self.body
 
         # Quick-pick chips (tap, don't type)
@@ -1250,7 +1267,7 @@ class TicketWindow:
         self._refresh_screenshot_card()
 
         # More options (collapsed)
-        self.more_toggle = ttk.Button(outer, text="More options  ▾", style="Link.TButton", command=self._toggle_more)
+        self.more_toggle = ttk.Button(footer, text="More options  ▾", style="Link.TButton", command=self._toggle_more)
         self.more_toggle.pack(anchor="w", pady=(0, 4))
         self.more = ttk.Frame(outer, style="TFrame")
         if self.categories:
@@ -1271,17 +1288,49 @@ class TicketWindow:
         ttk.Checkbutton(self.more, text="Include system info (helps us fix it faster)",
                         variable=self.include_sysinfo_var).pack(anchor="w", pady=(0, 4))
 
-        # Send
-        self.status_label = ttk.Label(outer, text="", style="Muted.TLabel", wraplength=420)
-        self.status_label.pack(fill="x", pady=(6, 6))
-        self.submit_btn = ttk.Button(outer, text=f"Send to {self._company()}", style="Accent.TButton", command=self.submit)
+        # Send. The status line only takes up room once it has something to say.
+        self.status_label = ttk.Label(footer, text="", style="Muted.TLabel", wraplength=420)
+        self.submit_btn = ttk.Button(footer, text=f"Send to {self._company()}", style="Accent.TButton", command=self.submit)
         self.submit_btn.pack(fill="x")
-        ttk.Label(outer, text="Ctrl+Enter to send  ·  Esc to close", style="Muted.TLabel").pack(pady=(8, 0))
+        ttk.Label(footer, text="Ctrl+Enter to send  ·  Esc to close", style="Muted.TLabel").pack(pady=(8, 0))
+
+    def _fit(self):
+        """Size the scrolling part so the whole window, Send button included, fits on the screen."""
+        if self.canvas is None or not self.canvas.winfo_exists():
+            return  # the confirmation screen has replaced the form
+        win = self.window
+        win.update_idletasks()
+        width, content = self.body.winfo_reqwidth(), self.body.winfo_reqheight()
+        fixed = win.winfo_reqheight() - self.canvas.winfo_reqheight()
+        room = max(120, win.winfo_screenheight() - SCREEN_MARGIN - fixed)
+        self.canvas.configure(width=width, height=min(content, room), scrollregion=(0, 0, width, content))
+        if content > room:
+            self.scrollbar.pack(side="right", fill="y", before=self.canvas)
+        else:
+            self.scrollbar.pack_forget()
+            self.canvas.yview_moveto(0)
+
+    def _set_status(self, message):
+        """Show (or with "" hide) the red line above the Send button."""
+        self.status_label.configure(text=message, style="Card.TLabel", foreground="#b91c1c")
+        if message:
+            self.status_label.pack(fill="x", pady=(0, 6), before=self.submit_btn)
+        else:
+            self.status_label.pack_forget()
+        self._center()  # the footer changed height
+
+    def _on_wheel(self, event):
+        if (self.canvas is None or not self.canvas.winfo_exists() or not self.scrollbar.winfo_manager()
+                or event.widget is self.details_text):
+            return
+        up = event.num == 4 or event.delta > 0
+        self.canvas.yview_scroll(-3 if up else 3, "units")
 
     def _center(self):
         win = self.window
+        self._fit()
         win.update_idletasks()
-        w, h = win.winfo_width(), win.winfo_height()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
         sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
         win.geometry(f"+{(sw - w) // 2}+{max(0, (sh - h) // 3)}")
 
@@ -1290,12 +1339,14 @@ class TicketWindow:
     def _toggle_more(self):
         self._more_open = not self._more_open
         if self._more_open:
-            self.more.pack(fill="x", before=self.status_label)
+            self.more.pack(fill="x")
             self.more_toggle.configure(text="Fewer options  ▴")
         else:
             self.more.pack_forget()
             self.more_toggle.configure(text="More options  ▾")
         self._center()
+        if self._more_open and self.scrollbar.winfo_manager():
+            self.canvas.yview_moveto(1.0)  # show what was just opened
 
     def _pick_chip(self, label, rule):
         self._pick = None if self._pick and self._pick[0] == label else (label, rule)
@@ -1392,12 +1443,11 @@ class TicketWindow:
     def submit(self):
         subject, details = self._compose()
         if not subject:
-            self.status_label.configure(text="Tap what's wrong above, or type a sentence first.",
-                                        style="Card.TLabel", foreground="#b91c1c")
+            self._set_status("Tap what's wrong above, or type a sentence first.")
             self.details_text.focus_set()
             return
         self.submit_btn.configure(state="disabled", text="Sending…")
-        self.status_label.configure(text="", style="Muted.TLabel")
+        self._set_status("")
         self.window.update()
         threading.Thread(target=self._submit_worker, args=(subject, details), daemon=True).start()
 
@@ -1474,7 +1524,7 @@ class TicketWindow:
 
     def _submit_error(self, message):
         self.submit_btn.configure(state="normal", text=f"Send to {self._company()}")
-        self.status_label.configure(text=f"Couldn't send: {message}", style="Card.TLabel", foreground="#b91c1c")
+        self._set_status(f"Couldn't send: {message}")
 
     def _close(self):
         if self.window is not None:

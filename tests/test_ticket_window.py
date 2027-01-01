@@ -112,6 +112,30 @@ def main():
     p, w = make(); p.fail = RuntimeError("boom rvpd_" + "a" * 64); w.show(); pump()
     w.details_text.insert("1.0", "x"); w.submit(); assert wait_for(lambda: "Couldn't send" in w.status_label.cget("text"))
     assert "rvpd_" not in w.status_label.cget("text") and str(w.submit_btn.cget("state")) == "normal"
+    # 8. short screens: with every option open and a long error, Send stays inside a window that fits
+    real = tk.Misc.winfo_screenheight
+    try:
+        for screen in (768, 800, 600):
+            tk.Misc.winfo_screenheight = lambda self, h=screen: h
+            p, w = make(); w.show(); pump()
+            assert w.more_toggle.winfo_ismapped() and w.more_toggle.winfo_rooty() + w.more_toggle.winfo_height() <= w.submit_btn.winfo_rooty(), screen
+            if screen == 768: assert not w.scrollbar.winfo_ismapped(), "the collapsed form fits 768 without scrolling"
+            w._toggle_more(); pump()
+            w._submit_error("the server could not be reached, please try again later " * 3); pump()
+            win, btn = w.window, w.submit_btn
+            assert win.winfo_height() <= screen - core.SCREEN_MARGIN, (screen, win.winfo_height())
+            assert btn.winfo_ismapped() and btn.winfo_rooty() - win.winfo_rooty() + btn.winfo_height() <= win.winfo_height(), screen
+            assert w.scrollbar.winfo_ismapped(), "content that does not fit must scroll"
+            w.canvas.yview_moveto(1.0); pump(0.2)
+            assert w.more.winfo_rooty() + w.more.winfo_height() <= w.canvas.winfo_rooty() + w.canvas.winfo_height(), screen
+            class Up: num = 4; delta = 0; widget = None
+            before = w.canvas.yview()[0]; w._on_wheel(Up()); assert w.canvas.yview()[0] < before, "mouse wheel scrolls"
+            w._close()
+        tk.Misc.winfo_screenheight = lambda self: 2000
+        p, w = make(); w.show(); pump(); w._toggle_more(); pump()
+        assert not w.scrollbar.winfo_ismapped(), "a tall screen needs no scrollbar"; w._close()
+    finally:
+        tk.Misc.winfo_screenheight = real
     print("ticket window journey ok")
 
 def run():
