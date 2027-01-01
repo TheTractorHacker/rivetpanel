@@ -15,6 +15,7 @@ outside the update directory:
   copy, so a same-user process cannot swap the file after verification
 """
 
+import subprocess
 import os
 import posixpath
 import re
@@ -96,6 +97,17 @@ def _check_hex(digest):
     return digest
 
 
+def can_replace(path):
+    """Whether linux_update_script() can install over `path`: the folder is writable, or sudo needs no password."""
+    if os.access(os.path.dirname(os.path.abspath(path)), os.W_OK):
+        return True
+    try:
+        return subprocess.run(["sudo", "-n", "true"], stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def linux_update_script(pid, new_binary, current_binary, sha256_hex):
     """Detached update script. The privileged install re-verifies the hash of
     the exact bytes it installs, from a root-owned copy (no TOCTOU)."""
@@ -121,7 +133,8 @@ install_verified() {{
     return $rc
 }}
 
-install_verified "" 2>/dev/null || install_verified "sudo -n" || exit 1
+# Not permitted to replace the binary (the usual case for a normal user): start the old version again.
+install_verified "" 2>/dev/null || install_verified "sudo -n" || {{ nohup "$DEST" >/dev/null 2>&1 & disown; exit 1; }}
 nohup "$DEST" >/dev/null 2>&1 &
 disown
 """

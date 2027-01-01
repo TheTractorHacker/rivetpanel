@@ -1,0 +1,3 @@
+#!/bin/sh
+set -e
+pkill -f '^/opt/rivetpanel/RivetPanel' 2>/dev/null || true

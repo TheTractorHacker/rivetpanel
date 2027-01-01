@@ -144,9 +144,5 @@ fi
 echo "RivetPanel installed to $INSTALL_DIR"
 echo "It will start automatically on next login for all users."
 
-# Launch now for the current graphical session, if any.
-if [ -n "${XDG_CURRENT_DESKTOP:-}" ] || [ -n "${DISPLAY:-}" ]; then
-    nohup "$INSTALL_DIR/RivetPanel" >/dev/null 2>&1 &
-    disown || true
-    echo "Launched RivetPanel"
-fi
+# Deliberately not launched here: this script runs as root, and the app enrolls at
+# startup with a per-user credential, so a root instance would use up a one-time token.

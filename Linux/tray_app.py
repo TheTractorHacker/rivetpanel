@@ -25,6 +25,20 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
+
+def restore_library_path(env):
+    """PyInstaller points LD_LIBRARY_PATH at the bundled libraries; programs we start
+    (browser, scrot, notify-send, lpstat) must get the system's own value back."""
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is None:
+        env.pop("LD_LIBRARY_PATH", None)
+    else:
+        env["LD_LIBRARY_PATH"] = original
+
+
+if getattr(sys, "frozen", False):
+    restore_library_path(os.environ)
+
 import core  # noqa: E402
 
 

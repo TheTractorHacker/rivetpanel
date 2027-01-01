@@ -7,7 +7,7 @@ mismatch, and installs with a per-device enrollment token. Running them twice is
 | Platform | Script | Run as | Arguments |
 |---|---|---|---|
 | Windows | `install_rivetpanel_windows.ps1` | SYSTEM (PowerShell) | `-BaseUrl` `-EnrollmentToken` `[-Version]` `[-ExpectedSha256]` `[-Force]` |
-| Linux | `install_rivetpanel_linux.sh` | root | `<base url> <token> [version] [sha256]` |
+| Linux | `install_rivetpanel_linux.sh` | root | `<base url> <token or ""> [version] [sha256]` |
 | macOS | `install_rivetpanel_macos.sh` | root | `<base url> <token> [version] [sha256]` |
 
 Exit codes: `0` installed or already current, `2` bad input, `3` download failed, `4` integrity check failed (nothing was installed),

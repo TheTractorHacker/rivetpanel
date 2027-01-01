@@ -25,8 +25,6 @@ from . import panel_attachments
 from .base import Category, ChatMessage, ChatUnavailable, PSAProvider, Ticket
 from .rivet import RivetProvider
 
-APP_VERSION_DEFAULT = "0"
-
 
 class PanelError(Exception):
     """An API error with the server's machine-readable `code`."""
@@ -53,7 +51,7 @@ class PanelProvider(PSAProvider):
     supports_stream_chat = False   # the panel API is polled with `after`
     supports_categories = True
 
-    def __init__(self, config: dict, data_folder: str = None, app_version: str = APP_VERSION_DEFAULT):
+    def __init__(self, config: dict, data_folder: str = None, app_version: str = None):
         super().__init__(config)
         self._folder = data_folder
         self._app_version = app_version
@@ -99,7 +97,7 @@ class PanelProvider(PSAProvider):
                 "hostname": socket.gethostname()[:100],
                 "os": {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux"),
                 "os_version": platform.platform()[:100],
-                "app_version": self._app_version,
+                "app_version": self._app_version or _app_version(),
             },
         }
         data = self._send("POST", "panel_enroll", json=body, auth=False)
@@ -257,6 +255,11 @@ def friendly_wait(seconds):
     if seconds < 5400:
         return f"{round(seconds / 60)} minutes"
     return f"{round(seconds / 3600)} hours"
+
+
+def _app_version():
+    import core  # late import: core imports this package
+    return core.VERSION
 
 
 def _display_name():

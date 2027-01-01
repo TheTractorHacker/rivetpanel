@@ -147,7 +147,7 @@ RivetPanelSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
 
    This downloads and silently runs the installer with those settings,
    which installs the app, writes `config.json`, and sets up the Startup
-   shortcut — then launches the app for the current session if one exists.
+   shortcut. The app starts at the user's next sign-in.
 
 ### Upgrading
 

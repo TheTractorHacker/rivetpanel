@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    getent group rivetpanel >/dev/null || groupadd --system rivetpanel
+    for u in ${SUDO_USER:-} $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+        if [ "$u" != root ] && id "$u" >/dev/null 2>&1; then usermod -aG rivetpanel "$u"; fi
+    done
+    if [ ! -f /etc/rivetpanel/config.json ]; then
+        echo "RivetPanel installed. Connect it with: sudo rivetpanel-setup https://your.server"
+    fi
+fi

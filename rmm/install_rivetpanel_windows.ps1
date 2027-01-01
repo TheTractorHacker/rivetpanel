@@ -89,11 +89,8 @@ try {
     if (-not (Test-Path "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64")) {
         Write-Host "WARNING: Visual C++ Runtime not detected; RivetPanel may fail to start. Install https://aka.ms/vs/17/release/vc_redist.x64.exe"
     }
-    try {
-        $explorer = Get-Process -Name explorer -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($explorer -and (Test-Path $exePath)) { Start-Process -FilePath $exePath; Write-Host "Launched RivetPanel for the signed-in user." }
-        else { Write-Host "No interactive session; RivetPanel starts at next sign-in." }
-    } catch { Write-Host "Could not auto-launch (starts at next sign-in)." }
+    # Not launched here: this runs as SYSTEM, and the app would use up a one-time token enrolling SYSTEM.
+    Write-Host "RivetPanel starts at the next sign-in."
     Write-Host "RivetPanel deployment complete."
     exit 0
 }

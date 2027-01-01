@@ -19,7 +19,7 @@
 ;     /ApiKey=XXXXXXXX /ClientId=5 /ContactId=12 /Priority=Medium
 
 #define MyAppName "RivetPanel"
-#define MyAppVersion "2.2.0"
+#define MyAppVersion "2.3.0"
 #define MyAppPublisher "Foley IT"
 #define MyAppExeName "RivetPanel.exe"
 #define OldAppId "{B7B6A6E1-6E0C-4C2D-9F2F-7C1D4A9E3B21}"
@@ -74,8 +74,10 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName} now"; Flags
 ; Silent/very silent runs (unattended deploys and the tray app's
 ; self-update) skip the entry above, and RestartApplications=yes can't
 ; relaunch the app since it never registered with Restart Manager - so
-; relaunch it explicitly here when running silently.
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent
+; relaunch it explicitly here when running silently. Never as SYSTEM (an RMM
+; deploy): the app enrolls at startup and would use up a one-time token for
+; SYSTEM instead of the person using the PC.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterSilent
 
 [Code]
 var
@@ -254,10 +256,72 @@ begin
   end;
 end;
 
-function InitializeSetup(): Boolean;
+// config.json of this install, or of a previous "ITFlow Quick Ticket" one.
+function ExistingConfigJson(): String;
+var
+  Path: String;
+  Raw: AnsiString;
 begin
-  UninstallOldVersion;
+  Result := '';
+  Path := ExpandConstant('{commonappdata}\RivetPanel\config.json');
+  if not FileExists(Path) then
+    Path := ExpandConstant('{commonappdata}\ITFlowQuickTicket\config.json');
+  if FileExists(Path) then
+  begin
+    LoadStringFromFile(Path, Raw);
+    Result := String(Raw);
+  end;
+end;
+
+// A silent install has nobody to answer the wizard: check the settings up front
+// so that setup exits non-zero (code 1) without touching the machine.
+function SilentSettingsError(): String;
+var
+  Json, Url: String;
+begin
+  Result := '';
+  Json := ExistingConfigJson();
+  Url := Trim(ConfigDefault('RivetBaseUrl', 'rivet_base_url', Json, ''));
+  if (Url = '') or (Url = 'https://') then
+    Result := 'Missing /RivetBaseUrl=https://your.server'
+  else if Trim(ConfigDefault('EnrollmentToken', 'enrollment_token', Json, '')) = '' then
+  begin
+    if Trim(ConfigDefault('ApiKey', 'api_key', Json, '')) = '' then
+      Result := 'Missing /EnrollmentToken=rvtp1... (or, for a legacy install, /ApiKey=)'
+    else if StrToIntDef(Trim(ConfigDefault('ClientId', 'client_id', Json, '')), -1) < 0 then
+      Result := 'Missing /ClientId= (required with /ApiKey=)';
+  end;
+end;
+
+function RunningAsSystem(): Boolean;
+begin
+  // The profile path check covers Windows versions where the SYSTEM account name is localized.
+  Result := (CompareText(GetUserNameString, 'SYSTEM') = 0) or
+    (Pos('\config\systemprofile', Lowercase(GetEnv('USERPROFILE'))) > 0);
+end;
+
+function RelaunchAfterSilent(): Boolean;
+begin
+  Result := WizardSilent and not RunningAsSystem();
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Problem: String;
+begin
   Result := True;
+  if WizardSilent then
+  begin
+    Problem := SilentSettingsError();
+    if Problem <> '' then
+    begin
+      Log(Problem);
+      SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
+      Result := False;
+      exit;
+    end;
+  end;
+  UninstallOldVersion;
 end;
 
 // The tray app's exe (a PyInstaller onefile build) needs the VC++ 2015-2022
@@ -558,23 +622,9 @@ end;
 
 procedure InitializeWizard;
 var
-  ConfigPath, OldConfigPath, ExistingJson: String;
-  ExistingJsonA: AnsiString;
+  ExistingJson: String;
 begin
-  ConfigPath := ExpandConstant('{commonappdata}\RivetPanel\config.json');
-  OldConfigPath := ExpandConstant('{commonappdata}\ITFlowQuickTicket\config.json');
-  ExistingJson := '';
-  if FileExists(ConfigPath) then
-  begin
-    LoadStringFromFile(ConfigPath, ExistingJsonA);
-    ExistingJson := String(ExistingJsonA);
-  end
-  else if FileExists(OldConfigPath) then
-  begin
-    // Migrate settings from a previous "ITFlow Quick Ticket" install.
-    LoadStringFromFile(OldConfigPath, ExistingJsonA);
-    ExistingJson := String(ExistingJsonA);
-  end;
+  ExistingJson := ExistingConfigJson();
 
   ConfigPage := CreateInputQueryPage(wpSelectDir,
     'RivetIT/RivetMSP Connection Settings',
@@ -614,14 +664,14 @@ begin
   begin
     if (Trim(ConfigPage.Values[0]) = '') or (Trim(ConfigPage.Values[0]) = 'https://') then
     begin
-      MsgBox('Please enter the RivetIT/RivetMSP base URL.', mbError, MB_OK);
+      SuppressibleMsgBox('Please enter the RivetIT/RivetMSP base URL.', mbError, MB_OK, IDOK);
       Result := False;
       exit;
     end;
 
     if (Trim(ConfigPage.Values[5]) = '') and (Trim(ConfigPage.Values[1]) = '') then
     begin
-      MsgBox('Please enter the enrollment token (or, for a legacy install, the API key).', mbError, MB_OK);
+      SuppressibleMsgBox('Please enter the enrollment token (or, for a legacy install, the API key).', mbError, MB_OK, IDOK);
       Result := False;
       exit;
     end;
@@ -632,7 +682,7 @@ begin
     if (Trim(ConfigPage.Values[2]) = '') or
        (StrToIntDef(Trim(ConfigPage.Values[2]), -1) < 0) then
     begin
-      MsgBox('Enter a Client ID on the previous page, or search for and select a client above.', mbError, MB_OK);
+      SuppressibleMsgBox('Enter a Client ID on the previous page, or search for and select a client above.', mbError, MB_OK, IDOK);
       Result := False;
       exit;
     end;
@@ -757,15 +807,15 @@ begin
     // installed (e.g. no internet access, or the URL is blocked by a
     // firewall) - otherwise RivetPanel will hit exactly the
     // "Failed to load Python DLL" error this was meant to prevent, with no
-    // clue why. MsgBox is auto-answered (not actually shown) under
+    // clue why. SuppressibleMsgBox is auto-answered (not shown) under
     // /SUPPRESSMSGBOXES, so this only surfaces during an interactive run;
     // unattended/RMM deploys get the equivalent check in
     // deploy_rivetpanel.ps1 after the install instead.
     if VCRedistStillMissing then
-      MsgBox('RivetPanel installed, but the Visual C++ Runtime it needs could not be ' +
+      SuppressibleMsgBox('RivetPanel installed, but the Visual C++ Runtime it needs could not be ' +
         'downloaded or installed automatically (no internet access, or the download URL ' +
         'is blocked). If the app fails to start, install it manually from ' +
         'https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.',
-        mbInformation, MB_OK);
+        mbInformation, MB_OK, IDOK);
   end;
 end;

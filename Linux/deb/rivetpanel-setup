@@ -1,0 +1,27 @@
+#!/bin/bash
+# rivetpanel-setup <https server url>   - connect this computer to RivetIT / RivetMSP.
+# The enrollment token (rvtp1.*, from the client's Deploy page) is read from RIVETPANEL_ENROLLMENT_TOKEN
+# or typed at a hidden prompt. It is never taken from the command line, where `ps` would show it.
+set -euo pipefail
+fail() { echo "rivetpanel-setup: $1" >&2; exit 2; }
+[ "$(id -u)" -eq 0 ] || fail "run with sudo"
+URL="${1:-}"
+[[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$ ]] || fail "usage: sudo rivetpanel-setup https://your.server"
+TOKEN="${RIVETPANEL_ENROLLMENT_TOKEN:-}"
+if [ -z "$TOKEN" ]; then
+    { read -rsp "Enrollment token: " TOKEN </dev/tty; echo >/dev/tty; } 2>/dev/null || fail "set RIVETPANEL_ENROLLMENT_TOKEN"
+fi
+[[ "$TOKEN" =~ ^rvtp1\.[A-Za-z0-9_.-]+$ ]] || fail "that is not an rvtp1.* enrollment token"
+
+getent group rivetpanel >/dev/null || groupadd --system rivetpanel
+install -d -m 755 /etc/rivetpanel
+TMP="$(mktemp /etc/rivetpanel/.config.XXXXXX)"; trap 'rm -f "$TMP"' EXIT
+# Both values passed the patterns above, so neither can contain a quote or backslash outside the URL path.
+[[ "$URL" != *[\"\\]* ]] || fail "the url contains characters that are not allowed"
+printf '{\n    "rivet_base_url": "%s",\n    "enrollment_token": "%s"\n}\n' "$URL" "$TOKEN" > "$TMP"
+chown root:rivetpanel "$TMP"; chmod 640 "$TMP"
+mv -f "$TMP" /etc/rivetpanel/config.json
+for u in ${SUDO_USER:-} ${RIVETPANEL_USERS:-} $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+    if [ "$u" != root ] && id "$u" >/dev/null 2>&1; then usermod -aG rivetpanel "$u"; fi
+done
+echo "Saved. Log out and back in to start RivetPanel (other users: sudo usermod -aG rivetpanel <user>)."

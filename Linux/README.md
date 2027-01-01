@@ -49,14 +49,34 @@ pyinstaller rivetpanel.spec
 
 ## Installing
 
+Debian, Ubuntu and Mint (64-bit), one script. It asks for the enrollment token from the client's Deploy page:
+
+```bash
+curl -fsSLO https://github.com/TheTractorHacker/rivetpanel/releases/latest/download/install_rivetpanel_linux.sh
+sudo bash install_rivetpanel_linux.sh https://psa.example.com
+```
+
+Or with the package from the release page:
+
+```bash
+sudo apt install ./rivetpanel_<version>_amd64.deb
+sudo rivetpanel-setup https://psa.example.com
+```
+
+Each person who signs in enrolls separately, so use a fleet (multi-use) enrollment token on a computer that more than one
+person uses. A single-use token only connects the first of them.
+
+Needs Ubuntu 22.04 / Debian 12 or newer. To remove: `sudo apt purge rivetpanel`.
+
+Other distros, or a shared API key, use the tarball:
+
 ```bash
 sudo ./install.sh https://psa.example.com <API_KEY> <CLIENT_ID> [CONTACT_ID] [PRIORITY]
 ```
 
 This installs the binary to `/opt/rivetpanel`, writes
 `/etc/rivetpanel/config.json`, and adds an XDG autostart entry so
-the tray app starts for every user on next login (and launches it
-immediately if run from a graphical session).
+the tray app starts for every user on next login.
 
 ### Upgrading
 
