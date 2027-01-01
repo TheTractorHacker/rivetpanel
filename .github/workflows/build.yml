@@ -43,11 +43,13 @@ jobs:
           python tests/test_dependencies.py
           python tests/test_rmm_scripts.py
           python tests/test_installers.py
+          python tests/test_linux_desktop.py
           python tests/test_panel_rc88.py
           xvfb-run -a python tests/test_security.py
           xvfb-run -a python tests/test_path_security.py
           xvfb-run -a python tests/test_auth_credentials.py
           xvfb-run -a python tests/test_ticket_window.py
+          xvfb-run -a python tests/test_tray_xorg.py
 
   build-windows:
     permissions:

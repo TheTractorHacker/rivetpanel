@@ -15,6 +15,7 @@ outside the update directory:
   copy, so a same-user process cannot swap the file after verification
 """
 
+import subprocess
 import os
 import posixpath
 import re
@@ -94,6 +95,17 @@ def _check_hex(digest):
     if not isinstance(digest, str) or not _SHA256_RE.match(digest):
         raise ValueError("expected a lowercase hex SHA-256")
     return digest
+
+
+def can_replace(path):
+    """Whether linux_update_script() can install over `path`: the folder is writable, or sudo needs no password."""
+    if os.access(os.path.dirname(os.path.abspath(path)), os.W_OK):
+        return True
+    try:
+        return subprocess.run(["sudo", "-n", "true"], stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def linux_update_script(pid, new_binary, current_binary, sha256_hex):

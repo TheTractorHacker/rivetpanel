@@ -63,6 +63,9 @@ sudo apt install ./rivetpanel_<version>_amd64.deb
 sudo rivetpanel-setup https://psa.example.com
 ```
 
+Each person who signs in enrolls separately, so use a fleet (multi-use) enrollment token on a computer that more than one
+person uses. A single-use token only connects the first of them.
+
 Needs Ubuntu 22.04 / Debian 12 or newer. To remove: `sudo apt purge rivetpanel`.
 
 Other distros, or a shared API key, use the tarball:

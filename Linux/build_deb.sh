@@ -24,7 +24,7 @@ Architecture: amd64
 Maintainer: Foley IT <noreply@github.com>
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Depends: libc6 (>= 2.35), passwd, procps, libx11-6, libxext6, libxrender1, libxss1, libxft2, libfontconfig1
-Recommends: scrot | maim | grim
+Recommends: scrot | maim | grim, libnotify-bin
 Homepage: https://github.com/TheTractorHacker/rivetpanel
 Description: tray app for RivetIT and RivetMSP support tickets and live chat
  Lets people open a support ticket, with an optional screenshot, and chat
