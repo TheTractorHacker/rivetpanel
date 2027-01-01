@@ -87,6 +87,7 @@ stubs = {"apt-get": '#!/bin/bash\necho "$*" >> "$OUT_DIR/apt"\n', "dpkg": "#!/bi
 sums = f"{h}  rivetpanel-linux.tar.gz\n{dh}  {DEB}\n"
 rc, log, out = run(good, sums, [URL, TOKEN], extra={"bin": stubs, "serve": {DEB: data}})
 check(rc == 0 and DEB in open(os.path.join(out, "apt")).read(), "a listed .deb is installed with apt")
+check("--force-confold" in open(os.path.join(out, "apt")).read(), "an edited config file never stops the unattended install")
 check(open(os.path.join(out, "args")).read().strip() == URL and open(os.path.join(out, "env")).read().strip() == TOKEN,
       "deb path: token goes to rivetpanel-setup through the environment only")
 check(TOKEN not in log, "deb path: token never appears in the output")

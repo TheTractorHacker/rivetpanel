@@ -38,8 +38,9 @@ if [ -z "$PIN" ] && command -v apt-get >/dev/null 2>&1 && [ "$(dpkg --print-arch
         [ "$(sha256sum "$WORK/$DEB" | cut -d' ' -f1)" = "$WANT" ] || fail 4 "SHA-256 mismatch on $DEB; not installing"
         echo "SHA-256 verified: $WANT"
         chmod 755 "$WORK"   # apt reads the file as its own unprivileged user
-        DEBIAN_FRONTEND=noninteractive apt-get install -y "$WORK/$DEB" \
-            || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y "$WORK/$DEB"; } || fail 5 "apt failed"
+        # Keep a locally edited autostart file (e.g. autostart switched off, or a tarball install) instead of stopping at a prompt.
+        apt_deb() { DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$WORK/$DEB"; }
+        apt_deb || { apt-get update -qq && apt_deb; } || fail 5 "apt failed"
         RIVETPANEL_ENROLLMENT_TOKEN="$TOKEN" rivetpanel-setup "$BASE_URL" || fail 5 "setup failed"
         echo "RivetPanel deployment complete."
         exit 0
