@@ -129,8 +129,9 @@ else
     echo "Keeping existing $CONFIG_PATH"
 fi
 
+# Only install the agent; do not bootstrap it into the system domain. That would start the app
+# as root, which enrolls at startup and would use up a one-time token. It loads at login.
 install -m 644 "$SCRIPT_DIR/com.foleyit.rivetpanel.plist" "$LAUNCH_AGENT_DEST"
-launchctl bootstrap system "$LAUNCH_AGENT_DEST" 2>/dev/null || true
 
 echo "RivetPanel installed to $APP_DEST"
 echo "It will start automatically in the menu bar for every user on login."

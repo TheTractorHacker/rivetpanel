@@ -73,8 +73,7 @@ sudo ./install.sh https://psa.example.com <API_KEY> <CLIENT_ID> [CONTACT_ID] [PR
 
 This installs the binary to `/opt/rivetpanel`, writes
 `/etc/rivetpanel/config.json`, and adds an XDG autostart entry so
-the tray app starts for every user on next login (and launches it
-immediately if run from a graphical session).
+the tray app starts for every user on next login.
 
 ### Upgrading
 

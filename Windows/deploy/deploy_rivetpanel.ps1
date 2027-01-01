@@ -140,7 +140,7 @@ while (-not $proc.HasExited) {
 Write-Host "Installer exit code: $($proc.ExitCode)"
 
 # The installer's own "VC++ Runtime couldn't be installed" warning is a
-# MsgBox, which /SUPPRESSMSGBOXES auto-answers without ever showing - so it
+# message box, which /SUPPRESSMSGBOXES auto-answers without ever showing - so it
 # never reaches this job's log. Do the same registry check here instead,
 # so a client stuck without the runtime (no internet, blocked URL) is
 # flagged now rather than discovered later as a silent "app won't start".
@@ -151,20 +151,9 @@ if (-not (Test-Path $vcRedistKey)) {
 
 Remove-Item -Path $installerPath -Force -ErrorAction SilentlyContinue
 
-# Launch now for the active interactive session, if any (the installer's
-# /SUPPRESSMSGBOXES + silent flags skip the "launch now" prompt)
-try {
-    $exePath = "C:\Program Files\RivetPanel\RivetPanel.exe"
-    $explorer = Get-Process -Name explorer -IncludeUserName -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($explorer -and (Test-Path $exePath)) {
-        Start-Process -FilePath $exePath
-        Write-Host "Launched RivetPanel.exe"
-    } else {
-        Write-Host "No interactive session detected; app will start on next login."
-    }
-} catch {
-    Write-Host "Could not auto-launch app (will start on next login): $_"
-}
+# Not launched here: this runs as SYSTEM, and the app enrolls at startup with a per-user
+# credential, so a SYSTEM instance would use up a one-time token.
+Write-Host "RivetPanel starts at the next sign-in."
 
 if ($proc.ExitCode -ne 0) {
     throw "Installer failed with exit code $($proc.ExitCode)"
